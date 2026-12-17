@@ -1,10 +1,18 @@
 
 import json
 import re
+import nltk
 
 from pathlib import Path
 from nltk.corpus import stopwords
 from nltk.stem import PorterStemmer
+
+
+# تحديد مسار المشروع الرئيسي
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# تحديد مكان ملفات NLTK
+nltk.data.path.insert(0, str(BASE_DIR / "nltk_data"))
 
 
 INPUT_FILE = Path("data/documents.json")
