@@ -3,3 +3,8 @@ requests
 beautifulsoup4
 nltk
 flask
+gunicorn
+markdown
+bleach
+python-dotenv
+groq
