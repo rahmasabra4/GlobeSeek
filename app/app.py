@@ -16,6 +16,7 @@ sys.path.append(str(ROOT))
 
 from search.bm25 import calculate_bm25
 from rag.rag_engine import generate_rag_answer
+from crawler.wikipedia_crawler import fetch_wikipedia_documents
 
 
 app = Flask(__name__)
@@ -27,20 +28,14 @@ def format_ai_answer(text):
         return ""
 
     text = text.replace("\r\n", "\n")
-
-    # Remove unnecessary backslashes before Markdown symbols
     text = re.sub(r'\\(?=[*_`~\-])', '', text)
-
-    # Remove backslashes at the end of lines
     text = re.sub(r'\\[ \t]*\n', '\n', text)
 
-    # Convert Markdown to HTML
     html = markdown.markdown(
         text,
         extensions=["extra", "nl2br"]
     )
 
-    # Sanitize HTML
     clean_html = bleach.clean(
         html,
         tags=[
@@ -60,7 +55,7 @@ def format_ai_answer(text):
     return Markup(clean_html)
 
 
-# Load documents
+# Load existing documents
 with open(
     ROOT / "data" / "documents.json",
     "r",
@@ -166,6 +161,13 @@ def home():
     rag_answer = None
     rag_sources = []
 
+    lang = request.values.get("lang", "en")
+
+    if lang not in ["en", "ar"]:
+        lang = "en"
+
+    direction = "rtl" if lang == "ar" else "ltr"
+
     if request.method == "POST":
 
         query = request.form.get(
@@ -175,12 +177,32 @@ def home():
 
         if query:
 
-            # BM25 Search
-            print("Starting BM25 search for:", query)
+            print("Starting search for:", query)
 
+            # Step 1: Fetch Wikipedia articles dynamically
+            wikipedia_documents = fetch_wikipedia_documents(
+                query,
+                language=lang,
+                limit=5
+            )
+
+            print(
+                "Wikipedia documents:",
+                len(wikipedia_documents)
+            )
+
+            # Step 2: Combine existing documents with Wikipedia
+            search_documents = documents + wikipedia_documents
+
+            print(
+                "Total searchable documents:",
+                len(search_documents)
+            )
+
+            # Step 3: Search using BM25
             all_results = calculate_bm25(
                 query,
-                documents,
+                search_documents,
                 k1=2.0,
                 b=0.5
             )
@@ -198,12 +220,14 @@ def home():
                 if len(results) == 10:
                     break
 
-            # Generate snippets
+            print("BM25 results:", len(results))
+
+            # Step 4: Generate snippets and prepare search results
             for result in results:
 
                 doc = next(
                     (
-                        d for d in documents
+                        d for d in search_documents
                         if d.get("url") == result["url"]
                         and d.get("title") == result["title"]
                     ),
@@ -226,15 +250,21 @@ def home():
                     query
                 )
 
-            # RAG Answer using Groq
+                result["website_name"] = doc.get(
+                    "website_name",
+                    doc.get("source", "Unknown")
+                )
+
+            # Step 5: Generate AI answer using all sources
             try:
 
                 print("Starting RAG for:", query)
 
                 rag_result = generate_rag_answer(
                     query,
-                    documents,
-                    top_k=5
+                    search_documents,
+                    top_k=5,
+                    language=lang
                 )
 
                 print("RAG RESULT:", rag_result)
@@ -255,16 +285,23 @@ def home():
 
                 print("RAG ERROR:", repr(error))
 
-                rag_answer = (
-                    "Sorry, the AI answer could not be generated."
-                )
+                if lang == "ar":
+                    rag_answer = (
+                        "عذرًا، لم نتمكن من إنشاء إجابة الذكاء الاصطناعي."
+                    )
+                else:
+                    rag_answer = (
+                        "Sorry, the AI answer could not be generated."
+                    )
 
     return render_template(
         "index.html",
         results=results,
         query=query,
         rag_answer=rag_answer,
-        rag_sources=rag_sources
+        rag_sources=rag_sources,
+        lang=lang,
+        direction=direction
     )
 
 

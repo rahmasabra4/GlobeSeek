@@ -7,11 +7,13 @@ from pathlib import Path
 
 
 def extract_page(url):
+
     headers = {
         "User-Agent": "GlobeSeekBot/1.0 (Educational Search Engine)"
     }
 
     try:
+
         response = requests.get(
             url,
             headers=headers,
@@ -23,7 +25,10 @@ def extract_page(url):
         soup = BeautifulSoup(response.text, "html.parser")
 
         # Extract title
-        title = soup.title.get_text(strip=True) if soup.title else "No Title"
+        title = (
+            soup.title.get_text(strip=True)
+            if soup.title else "No Title"
+        )
 
         # Extract description
         description_tag = soup.find(
@@ -37,16 +42,29 @@ def extract_page(url):
         )
 
         # Extract main content
-        for tag in soup(["script", "style", "nav", "footer", "header"]):
+        for tag in soup([
+            "script",
+            "style",
+            "nav",
+            "footer",
+            "header"
+        ]):
             tag.decompose()
 
-        content = soup.get_text(separator=" ", strip=True)
+        content = soup.get_text(
+            separator=" ",
+            strip=True
+        )
 
         # Extract links
         links = []
 
         for link in soup.find_all("a", href=True):
-            full_url = urljoin(url, link["href"])
+
+            full_url = urljoin(
+                response.url,
+                link["href"]
+            )
 
             if full_url.startswith(("http://", "https://")):
                 links.append(full_url)
@@ -61,12 +79,18 @@ def extract_page(url):
         }
 
     except requests.RequestException as error:
+
         print("Error:", error)
+
         return None
 
 
 def save_document(document):
-    data_folder = Path(__file__).resolve().parent.parent / "data"
+
+    data_folder = (
+        Path(__file__).resolve().parent.parent / "data"
+    )
+
     data_folder.mkdir(exist_ok=True)
 
     file_path = data_folder / "documents.json"
@@ -74,31 +98,47 @@ def save_document(document):
     documents = []
 
     if file_path.exists():
+
         with open(file_path, "r", encoding="utf-8") as file:
             documents = json.load(file)
 
-    # Avoid duplicate URLs
-    existing_urls = {doc["url"] for doc in documents}
+    # Find existing document
+    existing_document = next(
+        (
+            doc for doc in documents
+            if doc["url"] == document["url"]
+        ),
+        None
+    )
 
-    if document["url"] not in existing_urls:
+    saved_document = document.copy()
+    saved_document.pop("links", None)
 
-        saved_document = document.copy()
-        saved_document.pop("links", None)
+    if existing_document:
+
+        # Update existing document
+        existing_document.update(saved_document)
+
+        # Remove old image field if it exists
+        existing_document.pop("image_url", None)
+
+        print("Existing document updated!")
+
+    else:
 
         documents.append(saved_document)
 
-        with open(file_path, "w", encoding="utf-8") as file:
-            json.dump(
-                documents,
-                file,
-                ensure_ascii=False,
-                indent=4
-            )
-
         print("Document saved successfully!")
 
-    else:
-        print("This URL already exists!")
+    # Save documents
+    with open(file_path, "w", encoding="utf-8") as file:
+
+        json.dump(
+            documents,
+            file,
+            ensure_ascii=False,
+            indent=4
+        )
 
 
 if __name__ == "__main__":
@@ -110,6 +150,7 @@ if __name__ == "__main__":
     page = extract_page(test_url)
 
     if page:
+
         print("\nTitle:", page["title"])
         print("Website:", page["website_name"])
         print("Description:", page["description"][:200])

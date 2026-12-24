@@ -1,9 +1,11 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}" dir="{{ direction }}">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>GlobeSeek - Travel Search Engine</title>
 
     <style>
@@ -34,6 +36,28 @@
             color: #c8ded9;
         }
 
+        .language-switch {
+            margin-top: 14px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .language-switch a {
+            color: white;
+            text-decoration: none;
+            font-size: 14px;
+            padding: 7px 12px;
+            border: 1px solid #ffffff66;
+            border-radius: 6px;
+        }
+
+        .language-switch a.active,
+        .language-switch a:hover {
+            background: #d28b52;
+            border-color: #d28b52;
+        }
+
         .container {
             max-width: 1000px;
             margin: 55px auto;
@@ -53,6 +77,7 @@
 
         .hero p {
             color: #667;
+            line-height: 1.7;
         }
 
         .search-box {
@@ -66,10 +91,13 @@
 
         .search-box input {
             flex: 1;
+            min-width: 0;
             border: none;
             outline: none;
             padding: 14px;
             font-size: 16px;
+            background: transparent;
+            color: #263238;
         }
 
         .search-box button {
@@ -89,9 +117,10 @@
         .results-title {
             margin: 35px 0 18px;
             font-size: 21px;
+            color: #123c3a;
+            overflow-wrap: anywhere;
         }
 
-        /* AI Answer */
         .ai-card {
             background: white;
             padding: 25px;
@@ -124,7 +153,7 @@
 
         .ai-answer ul,
         .ai-answer ol {
-            padding-left: 25px;
+            padding-inline-start: 25px;
             margin: 12px 0;
         }
 
@@ -172,7 +201,6 @@
             text-decoration: underline;
         }
 
-        /* Search Results */
         .result-card {
             background: white;
             padding: 22px;
@@ -187,9 +215,14 @@
             box-shadow: 0 5px 16px #00000015;
         }
 
+        .result-details {
+            min-width: 0;
+        }
+
         .result-card h3 {
             color: #17635d;
             margin-bottom: 10px;
+            overflow-wrap: anywhere;
         }
 
         .result-card a {
@@ -207,6 +240,7 @@
             margin-top: 12px;
             line-height: 1.7;
             color: #566;
+            overflow-wrap: anywhere;
         }
 
         mark {
@@ -240,6 +274,15 @@
             margin-top: 60px;
         }
 
+        [dir="rtl"] .ai-card {
+            border-left: none;
+            border-right: 5px solid #d28b52;
+        }
+
+        [dir="rtl"] .search-box input {
+            text-align: right;
+        }
+
         @media (max-width: 600px) {
             .search-box {
                 flex-direction: column;
@@ -262,48 +305,116 @@
             }
         }
     </style>
+
 </head>
 
 <body>
 
     <header>
+
         <h1>GlobeSeek</h1>
-        <p>Explore the world, one search at a time.</p>
+
+        <p>
+            {% if lang == "ar" %}
+                اكتشف العالم، وجهة بعد وجهة.
+            {% else %}
+                Explore the world, one search at a time.
+            {% endif %}
+        </p>
+
+        <div class="language-switch">
+
+            <a href="/?lang=en"
+               class="{% if lang == 'en' %}active{% endif %}">
+                English
+            </a>
+
+            <a href="/?lang=ar"
+               class="{% if lang == 'ar' %}active{% endif %}">
+                العربية
+            </a>
+
+        </div>
+
     </header>
 
     <main class="container">
 
         <section class="hero">
-            <h2>Discover Your Next Destination</h2>
-            <p>Search for tourist attractions, cities, and world heritage sites.</p>
+
+            {% if lang == "ar" %}
+
+                <h2>اكتشف وجهتك القادمة</h2>
+
+                <p>
+                    ابحث عن المدن والمعالم السياحية ومواقع التراث العالمي.
+                </p>
+
+            {% else %}
+
+                <h2>Discover Your Next Destination</h2>
+
+                <p>
+                    Search for tourist attractions, cities, and world heritage sites.
+                </p>
+
+            {% endif %}
+
         </section>
 
         <form method="POST" class="search-box">
+
+            <input type="hidden" name="lang" value="{{ lang }}">
+
             <input
                 type="text"
                 name="query"
-                placeholder="Search for a destination..."
+                placeholder="{% if lang == 'ar' %}ابحث عن وجهة سياحية...{% else %}Search for a destination...{% endif %}"
                 value="{{ query }}"
                 required
             >
 
-            <button type="submit">Search</button>
+            <button type="submit">
+
+                {% if lang == "ar" %}
+                    بحث
+                {% else %}
+                    Search
+                {% endif %}
+
+            </button>
+
         </form>
 
         {% if query %}
 
-            <!-- RAG AI Answer -->
             {% if rag_answer %}
 
                 <section class="ai-card">
 
-                    <h3>GlobeSeek AI Answer</h3>
+                    <h3>
+                        {% if lang == "ar" %}
+                            إجابة GlobeSeek الذكية
+                        {% else %}
+                            GlobeSeek AI Answer
+                        {% endif %}
+                    </h3>
 
-                    <div class="ai-answer">{{ rag_answer }}</div>
+                    <div class="ai-answer">
+                        {{ rag_answer }}
+                    </div>
 
                     {% if rag_sources %}
 
-                        <h4 class="sources-title">Sources</h4>
+                        <h4 class="sources-title">
+
+                            {% if lang == "ar" %}
+                                المصادر
+                            {% else %}
+                                Sources
+                            {% endif %}
+
+                        </h4>
 
                         {% for source in rag_sources %}
 
@@ -313,7 +424,7 @@
                                 target="_blank"
                                 rel="noopener noreferrer"
                             >
-                                {{ loop.index }}. {{ source.title }}
+                                [{{ source.number }}]. {{ source.title }}
                             </a>
 
                         {% endfor %}
@@ -324,9 +435,14 @@
 
             {% endif %}
 
-            <!-- BM25 Search Results -->
             <h3 class="results-title">
-                Search Results for "{{ query }}"
+
+                {% if lang == "ar" %}
+                    نتائج البحث عن "{{ query }}"
+                {% else %}
+                    Search Results for "{{ query }}"
+                {% endif %}
+
             </h3>
 
             {% if results %}
@@ -335,21 +451,35 @@
 
                     <div class="result-card">
 
-                        <h3>{{ result.title }}</h3>
+                        <div class="result-details">
 
-                        <a
-                            href="{{ result.url }}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            {{ result.url }}
-                        </a>
+                            <h3>{{ result.title }}</h3>
 
-                        <p>{{ result.highlighted_snippet }}</p>
+                            <a
+                                href="{{ result.url }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {{ result.url }}
+                            </a>
 
-                        <span class="score">
-                            BM25 Score: {{ "%.4f"|format(result.score) }}
-                        </span>
+                            <p>
+                                {{ result.highlighted_snippet }}
+                            </p>
+
+                            <span class="score">
+
+                                {% if lang == "ar" %}
+                                    درجة BM25:
+                                {% else %}
+                                    BM25 Score:
+                                {% endif %}
+
+                                {{ "%.4f"|format(result.score) }}
+
+                            </span>
+
+                        </div>
 
                     </div>
 
@@ -358,7 +488,13 @@
             {% else %}
 
                 <div class="empty">
-                    No results found. Try another search.
+
+                    {% if lang == "ar" %}
+                        لم يتم العثور على نتائج. جرب البحث بكلمة أخرى.
+                    {% else %}
+                        No results found. Try another search.
+                    {% endif %}
+
                 </div>
 
             {% endif %}
@@ -368,7 +504,13 @@
     </main>
 
     <footer>
-        GlobeSeek - Travel Search Engine
+
+        {% if lang == "ar" %}
+            GlobeSeek - محرك البحث السياحي
+        {% else %}
+            GlobeSeek - Travel Search Engine
+        {% endif %}
+
     </footer>
 
 </body>

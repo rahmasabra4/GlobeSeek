@@ -29,46 +29,192 @@ print("Groq model configured:", MODEL)
 def detect_language(query):
 
     if re.search(r"[\u0600-\u06FF]", query):
-        return "Arabic"
+        return "ar"
 
-    return "English"
+    return "en"
 
 
-def generate_rag_answer(query, documents, top_k=5):
+def normalize_language(language, query):
+
+    if not language:
+        return detect_language(query)
+
+    language = language.lower()
+
+    if language in ["ar", "arabic"]:
+        return "ar"
+
+    return "en"
+
+
+def get_messages(language):
+
+    if language == "ar":
+        return {
+            "no_results": "لم أجد معلومات ذات صلة بسؤالك في المستندات المتاحة.",
+            "no_content": "لم يتوفر محتوى كافٍ في المستندات المسترجعة.",
+            "no_response": "لم يتمكن النظام من إنشاء إجابة.",
+            "empty_response": "عاد Groq بإجابة فارغة.",
+            "system": (
+                "أنت GlobeSeek، مساعد متخصص في معلومات السفر "
+                "والمواقع السياحية والتراث العالمي. "
+                "أجب باللغة العربية الفصحى الواضحة والطبيعية فقط."
+            )
+        }
+
+    return {
+        "no_results": (
+            "I couldn't find relevant information "
+            "in the available documents."
+        ),
+        "no_content": "No document content was available.",
+        "no_response": "The system could not generate an answer.",
+        "empty_response": "Groq returned an empty response.",
+        "system": (
+            "You are GlobeSeek, an assistant specialized "
+            "in travel, tourist attractions, and world heritage sites. "
+            "Answer clearly and accurately in English."
+        )
+    }
+
+
+def build_prompt(query, context, language):
+
+    if language == "ar":
+
+        language_rules = """
+LANGUAGE RULES:
+- Write the entire answer in clear, natural Modern Standard Arabic.
+- Do not mix Arabic and English unnecessarily.
+- Write place names in Arabic when a well-known Arabic name exists.
+- When mentioning a place for the first time, you may include its official English name in parentheses.
+- Never translate proper names literally.
+- Keep official names unchanged when no reliable Arabic name is available.
+"""
+
+        task_rules = """
+أجب عن سؤال المستخدم بالاعتماد على المستندات المسترجعة فقط.
+
+قواعد المحتوى:
+- لا تستخدم معلومات من خارج المستندات.
+- لا تخترع أسماء أو مواقع أو حقائق.
+- ركّز على الأماكن والمعلومات المرتبطة مباشرة بالسؤال.
+- تجاهل المستندات التي لا تتعلق بالسؤال.
+- لا تعتبر مجرد ظهور كلمة في المستند دليلًا على ارتباطه بالسؤال.
+- إذا كان السؤال عن دولة معينة، فلا تعرض أماكن في دول أخرى باعتبارها إجابة عن السؤال.
+- إذا لم تتوفر معلومات كافية، وضّح ذلك بصراحة.
+- لا تدّعِ أن مكانًا هو الأفضل إلا إذا كانت المصادر تدعم ذلك.
+
+قواعد المصادر المهمة جدًا:
+- كل مستند يبدأ برقم SOURCE مثل [1] أو [2].
+- كل رقم يشير إلى مستند واحد فقط.
+- استخدم نفس رقم المستند تمامًا عند الاستشهاد بمعلوماته.
+- لا تغيّر أرقام المصادر ولا تعِد ترتيبها.
+- لا تستخدم رقمًا غير موجود في المستندات.
+- ضع رقم المصدر مباشرة بعد المعلومة التي يدعمها.
+- إذا استخدمت معلومات من أكثر من مستند، اذكر أرقامها جميعًا.
+- لا تستشهد بمصدر لم تستخدم معلوماته.
+
+قواعد التنسيق:
+- ابدأ بإجابة مباشرة ومختصرة.
+- استخدم فقرات أو نقاطًا عند الحاجة.
+- استخدم Markdown لتنسيق أسماء الأماكن بالخط العريض.
+- لا تستخدم الجداول.
+- لا تكرر نفس المعلومة.
+"""
+
+    else:
+
+        language_rules = """
+LANGUAGE RULES:
+- Write the entire answer in clear, natural English.
+- Keep official place names in their original spelling.
+- Do not mix languages unnecessarily.
+"""
+
+        task_rules = """
+Answer the user's question using only the retrieved documents.
+
+CONTENT RULES:
+- Do not use external knowledge.
+- Do not invent facts, names, or locations.
+- Focus only on information directly relevant to the question.
+- Ignore documents unrelated to the question.
+- A shared keyword does not automatically make a document relevant.
+- If the question asks about a specific country, do not present places in other countries as answers.
+- If the documents do not contain enough information, explain that clearly.
+- Do not claim that a place is the best unless the sources support it.
+
+IMPORTANT SOURCE RULES:
+- Each document starts with a SOURCE number such as [1] or [2].
+- Each number refers to exactly one document.
+- Use the exact same number when citing information from that document.
+- Never change or reorder source numbers.
+- Never use a number that does not exist in the retrieved documents.
+- Place the source number immediately after the information it supports.
+- If information comes from multiple documents, cite all relevant numbers.
+- Do not cite documents you did not use.
+
+FORMATTING RULES:
+- Start with a short direct answer.
+- Use paragraphs or bullet points when useful.
+- Use Markdown bold for place names.
+- Do not use tables.
+- Avoid repeating the same information.
+"""
+
+    return f"""
+You are GlobeSeek, a reliable travel information assistant.
+
+{language_rules}
+
+{task_rules}
+
+USER QUESTION:
+{query}
+
+RETRIEVED DOCUMENTS:
+{context}
+
+Now write the answer.
+"""
+
+
+def generate_rag_answer(query, documents, top_k=5, language=None):
 
     print("Step 1: Retrieving documents...")
 
-    language = detect_language(query)
+    language = normalize_language(language, query)
 
-    print("Detected question language:", language)
+    messages = get_messages(language)
+
+    print("Selected language:", language)
 
     results = calculate_bm25(
         query,
-        documents
+        documents,
+        k1=2.0,
+        b=0.5
     )[:top_k]
 
     if not results:
-
         return {
-            "answer": (
-                "I couldn't find relevant information "
-                "in the available documents."
-            ),
+            "answer": messages["no_results"],
             "sources": []
         }
 
     print("Retrieved documents:", len(results))
 
     context_parts = []
-    sources = []
+    retrieved_sources = []
 
-    for index, result in enumerate(results, start=1):
+    for result in results:
 
         doc = next(
             (
                 item for item in documents
-                if item.get("url") == result["url"]
-                and item.get("title") == result["title"]
+                if item.get("url") == result.get("url")
+                and item.get("title") == result.get("title")
             ),
             None
         )
@@ -85,9 +231,11 @@ def generate_rag_answer(query, documents, top_k=5):
         if not content.strip():
             continue
 
+        source_number = len(retrieved_sources) + 1
+
         context_parts.append(
             f"""
-Document {index}
+SOURCE [{source_number}]
 
 Title: {doc.get('title', '')}
 
@@ -98,62 +246,26 @@ Content:
 """
         )
 
-        sources.append({
+        retrieved_sources.append({
+            "number": source_number,
             "title": doc.get("title", ""),
             "url": doc.get("url", ""),
-            "score": result["score"]
+            "score": result.get("score", 0)
         })
 
     if not context_parts:
-
         return {
-            "answer": "No document content was available.",
+            "answer": messages["no_content"],
             "sources": []
         }
 
     context = "\n\n".join(context_parts)
 
-    prompt = f"""
-You are GlobeSeek, a travel information assistant.
-
-LANGUAGE:
-The required response language is {language}.
-
-You MUST write the entire answer in {language}.
-Do not switch languages.
-Do not translate the user's question.
-Keep official place names, museum names, and landmarks
-in their original spelling.
-
-CONTENT RULES:
-- Answer using only the retrieved documents.
-- Do not use external knowledge.
-- Do not invent facts, names, locations, prices, or opening hours.
-- Do not recommend places that are not mentioned in the documents.
-- Focus only on information relevant to the user's question.
-- Ignore unrelated information in the retrieved documents.
-- If the documents do not contain enough information,
-  clearly explain that.
-- Do not describe places as "the best" unless the documents
-  explicitly support that description.
-- If the documents only mention some museums,
-  say "museums mentioned in the sources" instead of claiming
-  they are objectively the best.
-
-FORMATTING RULES:
-- Start with a short direct answer.
-- Use clear paragraphs or Markdown bullet points.
-- Use bold for place names.
-- Do not put backslashes before Markdown symbols.
-- Do not use tables.
-- Keep the answer concise and easy to read.
-
-User Question:
-{query}
-
-Retrieved Documents:
-{context}
-"""
+    prompt = build_prompt(
+        query,
+        context,
+        language
+    )
 
     try:
 
@@ -164,13 +276,7 @@ Retrieved Documents:
             messages=[
                 {
                     "role": "system",
-                    "content": (
-                        f"You are GlobeSeek. "
-                        f"Your response language MUST be {language}. "
-                        "Follow the language requirement exactly. "
-                        "Use only the information in the user's "
-                        "provided retrieved documents."
-                    )
+                    "content": messages["system"]
                 },
                 {
                     "role": "user",
@@ -184,19 +290,14 @@ Retrieved Documents:
         print("Step 3: Groq response received.")
 
         if not response.choices:
-
-            print("GROQ DEBUG: No choices returned.")
-
             return {
-                "answer": "Groq returned no response choices.",
-                "sources": sources
+                "answer": messages["no_response"],
+                "sources": []
             }
 
         choice = response.choices[0]
 
-        message = choice.message
-
-        answer = message.content
+        answer = choice.message.content
 
         print("Finish reason:", choice.finish_reason)
         print("Usage:", response.usage)
@@ -204,24 +305,61 @@ Retrieved Documents:
 
         if not answer or not answer.strip():
 
-            print("Empty content detected.")
-
-            print(
-                "Full message:",
-                message.model_dump(exclude_none=True)
-            )
-
             return {
-                "answer": (
-                    "Groq returned an empty response. "
-                    f"Finish reason: {choice.finish_reason}"
-                ),
-                "sources": sources
+                "answer": messages["empty_response"],
+                "sources": []
             }
 
+        answer = answer.strip()
+
+        # Extract source numbers cited by the AI.
+        cited_numbers = {
+            int(number)
+            for number in re.findall(
+                r"(?<!\d)\[(\d+)\](?!\d)",
+                answer
+            )
+        }
+
+        # Keep only valid source numbers.
+        valid_numbers = {
+            source["number"]
+            for source in retrieved_sources
+        }
+
+        invalid_numbers = cited_numbers - valid_numbers
+
+        if invalid_numbers:
+
+            print(
+                "WARNING: Invalid source numbers:",
+                sorted(invalid_numbers)
+            )
+
+        # Display only valid sources cited in the answer.
+        used_sources = [
+            source
+            for source in retrieved_sources
+            if source["number"] in cited_numbers
+        ]
+
+        # IMPORTANT: Preserve the original source number.
+        final_sources = [
+            {
+                "number": source["number"],
+                "title": source["title"],
+                "url": source["url"],
+                "score": source["score"]
+            }
+            for source in used_sources
+        ]
+
+        print("Sources cited:", len(final_sources))
+        print("Final sources:", final_sources)
+
         return {
-            "answer": answer.strip(),
-            "sources": sources
+            "answer": answer,
+            "sources": final_sources
         }
 
     except Exception as error:
@@ -230,5 +368,5 @@ Retrieved Documents:
 
         return {
             "answer": f"Groq error: {str(error)}",
-            "sources": sources
+            "sources": []
         }
