@@ -2,6 +2,7 @@
 import json
 import re
 import nltk
+from functools import lru_cache
 
 from pathlib import Path
 from nltk.corpus import stopwords
@@ -20,6 +21,7 @@ OUTPUT_FILE = Path("data/processed_documents.json")
 
 stop_words = set(stopwords.words("english"))
 stemmer = PorterStemmer()
+stem = lru_cache(maxsize=200_000)(stemmer.stem)
 
 
 def preprocess_text(text):
@@ -37,7 +39,7 @@ def preprocess_text(text):
 
     # 4. Stemming
     tokens = [
-        stemmer.stem(word)
+        stem(word)
         for word in tokens
     ]
 

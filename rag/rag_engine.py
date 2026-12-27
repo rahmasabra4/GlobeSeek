@@ -2,6 +2,7 @@
 import os
 import re
 
+from functools import lru_cache
 from pathlib import Path
 from dotenv import load_dotenv
 from groq import Groq
@@ -45,6 +46,41 @@ def normalize_language(language, query):
         return "ar"
 
     return "en"
+
+
+@lru_cache(maxsize=500)
+def _translate(query):
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Translate this Arabic travel search query into a short "
+                    "English search query. Reply with the query only."
+                )
+            },
+            {"role": "user", "content": query}
+        ],
+        temperature=0,
+        max_completion_tokens=500,
+        reasoning_effort="low"
+    )
+    text = (response.choices[0].message.content or "").strip().strip("\"'.")
+    if not text:
+        raise ValueError("empty translation")
+    return text
+
+
+def to_search_query(query):
+    """نفس البحث بالعربي أو الإنجليزي يتحول لنص إنجليزي واحد."""
+    if detect_language(query) != "ar":
+        return query
+    try:
+        return _translate(query)
+    except Exception as error:
+        print("Translation error:", repr(error))
+        return query
 
 
 def get_messages(language):
@@ -180,7 +216,7 @@ Now write the answer.
 """
 
 
-def generate_rag_answer(query, documents, top_k=5, language=None):
+def generate_rag_answer(query, documents, top_k=5, language=None, search_query=None):
 
     print("Step 1: Retrieving documents...")
 
@@ -191,7 +227,7 @@ def generate_rag_answer(query, documents, top_k=5, language=None):
     print("Selected language:", language)
 
     results = calculate_bm25(
-        query,
+        search_query or query,
         documents,
         k1=2.0,
         b=0.5

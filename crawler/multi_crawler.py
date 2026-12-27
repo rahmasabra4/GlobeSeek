@@ -18,10 +18,6 @@ from urllib.parse import (
 from urllib.robotparser import RobotFileParser
 
 
-# ==========================================
-# 1. Configuration
-# ==========================================
-
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -52,11 +48,6 @@ session = requests.Session()
 session.headers.update(HEADERS)
 
 robots_cache = {}
-
-
-# ==========================================
-# 2. Normalize URLs
-# ==========================================
 
 def normalize_url(url):
 

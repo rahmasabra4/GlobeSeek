@@ -140,6 +140,21 @@ def detect_document_country(doc):
     return None
 
 
+def is_about_country(doc, doc_country, country):
+    if doc_country == country:
+        return True
+
+    # العنوان أو أول المقال بيذكر الدولة
+    start = normalize_text(
+        doc.get("title", "") + " " + doc.get("content", "")[:400]
+    )
+
+    return any(
+        re.search(r"(?<!\w)" + re.escape(normalize_text(alias)) + r"(?!\w)", start)
+        for alias in COUNTRY_ALIASES[country]
+    )
+
+
 def is_museum_query(query):
     query = normalize_text(query)
 
@@ -180,6 +195,33 @@ def extract_museum_section(text):
     return text[heading.start():end]
 
 
+# كل مستند يتعالج مرة واحدة بس، وبعدها نقرأ النتيجة من الذاكرة
+_FEATURES = {}
+
+
+def get_document_features(doc):
+    title = doc.get("title", "")
+    description = doc.get("description", "")
+    content = doc.get("content", "")
+    key = (doc.get("url", ""), title, hash(content))
+
+    if key not in _FEATURES:
+        title_part = preprocess_text(title)
+        description_part = preprocess_text(description)
+        _FEATURES[key] = {
+            "title": title_part,
+            "description": description_part,
+            "combined": title_part + description_part + preprocess_text(content),
+            "country": detect_document_country(doc),
+            "museum_count": count_museum_indicators(
+                title + " " + description + " " + content
+            ),
+            "museum_section": preprocess_text(extract_museum_section(content)),
+        }
+
+    return _FEATURES[key]
+
+
 def calculate_bm25(query, documents, k1=2.0, b=0.5):
 
     query_country = detect_query_country(query)
@@ -208,45 +250,16 @@ def calculate_bm25(query, documents, k1=2.0, b=0.5):
 
     for doc in documents:
 
-        title = preprocess_text(doc.get("title", ""))
-        description = preprocess_text(doc.get("description", ""))
-        content = preprocess_text(doc.get("content", ""))
+        features = get_document_features(doc)
 
-        combined = title + description + content
-
-        title_tokens.append(title)
-        description_tokens.append(description)
-        document_tokens.append(combined)
-
-        document_countries.append(
-            detect_document_country(doc)
+        title_tokens.append(features["title"])
+        description_tokens.append(features["description"])
+        document_tokens.append(features["combined"])
+        document_countries.append(features["country"])
+        museum_counts.append(features["museum_count"] if museum_search else 0)
+        museum_section_tokens.append(
+            features["museum_section"] if museum_search else []
         )
-
-        if museum_search:
-
-            full_text = (
-                doc.get("title", "")
-                + " "
-                + doc.get("description", "")
-                + " "
-                + doc.get("content", "")
-            )
-
-            museum_counts.append(
-                count_museum_indicators(full_text)
-            )
-
-            museum_section_tokens.append(
-                preprocess_text(
-                    extract_museum_section(
-                        doc.get("content", "")
-                    )
-                )
-            )
-
-        else:
-            museum_counts.append(0)
-            museum_section_tokens.append([])
 
     document_lengths = [
         len(tokens)
@@ -282,6 +295,12 @@ def calculate_bm25(query, documents, k1=2.0, b=0.5):
             query_country
             and doc_country
             and doc_country != query_country
+        ):
+            continue
+
+        # لو السؤال عن دولة، لازم المستند نفسه يكون عنها
+        if query_country and not is_about_country(
+            documents[doc_id], doc_country, query_country
         ):
             continue
 
@@ -351,8 +370,6 @@ def calculate_bm25(query, documents, k1=2.0, b=0.5):
         if query_country:
             if doc_country == query_country:
                 score *= 2.5
-            elif doc_country is None:
-                score *= 0.7
 
         # Museum-specific ranking.
         if museum_search:

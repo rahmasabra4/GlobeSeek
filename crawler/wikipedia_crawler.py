@@ -1,5 +1,6 @@
 
 import requests
+from concurrent.futures import ThreadPoolExecutor
 
 
 API_URLS = {
@@ -57,32 +58,34 @@ def fetch_wikipedia_documents(query, language="en", limit=5):
             for item in search_results
         ]
 
-        # Step 2: Retrieve article text only
-        article_params = {
-            "action": "query",
-            "prop": "extracts|info",
-            "titles": "|".join(titles),
-            "explaintext": 1,
-            "exchars": 6000,
-            "inprop": "url",
-            "redirects": 1,
-            "format": "json",
-            "formatversion": 2
-        }
+        # Step 2: ويكيبيديا بترجع نص مقال واحد في الطلب،
+        # فبنطلب كل مقال لوحده وكلهم في نفس الوقت
+        def fetch_page(title):
+            response = requests.get(
+                api_url,
+                headers=HEADERS,
+                params={
+                    "action": "query",
+                    "prop": "extracts|info",
+                    "titles": title,
+                    "explaintext": 1,
+                    "exchars": 6000,
+                    "inprop": "url",
+                    "redirects": 1,
+                    "format": "json",
+                    "formatversion": 2
+                },
+                timeout=10
+            )
+            response.raise_for_status()
+            return response.json().get("query", {}).get("pages", [])
 
-        article_response = session.get(
-            api_url,
-            params=article_params,
-            timeout=20
-        )
-
-        article_response.raise_for_status()
-
-        article_data = article_response.json()
-
-        pages = article_data.get(
-            "query", {}
-        ).get("pages", [])
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            pages = [
+                page
+                for found in pool.map(fetch_page, titles)
+                for page in found
+            ]
 
         documents = []
 

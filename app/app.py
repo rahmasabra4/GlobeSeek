@@ -14,8 +14,8 @@ import bleach
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT))
 
-from search.bm25 import calculate_bm25
-from rag.rag_engine import generate_rag_answer
+from search.bm25 import calculate_bm25, get_document_features
+from rag.rag_engine import generate_rag_answer, detect_language, to_search_query
 from crawler.wikipedia_crawler import fetch_wikipedia_documents
 
 
@@ -63,6 +63,10 @@ with open(
 ) as file:
 
     documents = json.load(file)
+
+# تجهيز المستندات مرة واحدة وقت التشغيل
+for document in documents:
+    get_document_features(document)
 
 
 def generate_snippet(content, query, length=250):
@@ -166,8 +170,6 @@ def home():
     if lang not in ["en", "ar"]:
         lang = "en"
 
-    direction = "rtl" if lang == "ar" else "ltr"
-
     if request.method == "POST":
 
         query = request.form.get(
@@ -177,13 +179,17 @@ def home():
 
         if query:
 
-            print("Starting search for:", query)
+            # لغة الرد هي لغة السؤال، مش زرار اللغة
+            lang = detect_language(query)
+            search_query = to_search_query(query)
+
+            print("Starting search for:", query, "->", search_query)
 
             # Step 1: Fetch Wikipedia articles dynamically
             wikipedia_documents = fetch_wikipedia_documents(
-                query,
-                language=lang,
-                limit=5
+                search_query,
+                language="en",
+                limit=10
             )
 
             print(
@@ -201,7 +207,7 @@ def home():
 
             # Step 3: Search using BM25
             all_results = calculate_bm25(
-                query,
+                search_query,
                 search_documents,
                 k1=2.0,
                 b=0.5
@@ -242,12 +248,12 @@ def home():
 
                 result["snippet"] = generate_snippet(
                     content,
-                    query
+                    search_query
                 )
 
                 result["highlighted_snippet"] = highlight_text(
                     result["snippet"],
-                    query
+                    search_query
                 )
 
                 result["website_name"] = doc.get(
@@ -264,7 +270,8 @@ def home():
                     query,
                     search_documents,
                     top_k=5,
-                    language=lang
+                    language=lang,
+                    search_query=search_query
                 )
 
                 print("RAG RESULT:", rag_result)
@@ -293,6 +300,8 @@ def home():
                     rag_answer = (
                         "Sorry, the AI answer could not be generated."
                     )
+
+    direction = "rtl" if lang == "ar" else "ltr"
 
     return render_template(
         "index.html",
