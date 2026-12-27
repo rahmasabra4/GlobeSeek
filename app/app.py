@@ -16,7 +16,8 @@ sys.path.append(str(ROOT))
 
 from search.bm25 import calculate_bm25, get_document_features
 from rag.rag_engine import generate_rag_answer, detect_language, to_search_query
-from crawler.wikipedia_crawler import fetch_wikipedia_documents
+from crawler.wikipedia_crawler import fetch_wikipedia_documents, add_arabic_titles
+from crawler.extra_pages import add_egypt_pages
 
 
 app = Flask(__name__)
@@ -64,9 +65,15 @@ with open(
 
     documents = json.load(file)
 
+add_egypt_pages(documents, ROOT / "data" / "documents.json")
+
 # تجهيز المستندات مرة واحدة وقت التشغيل
 for document in documents:
     get_document_features(document)
+
+
+WIKI_CACHE = {}
+ANSWER_CACHE = {}
 
 
 def generate_snippet(content, query, length=250):
@@ -186,11 +193,14 @@ def home():
             print("Starting search for:", query, "->", search_query)
 
             # Step 1: Fetch Wikipedia articles dynamically
-            wikipedia_documents = fetch_wikipedia_documents(
-                search_query,
-                language="en",
-                limit=10
-            )
+            wikipedia_documents = WIKI_CACHE.get(search_query)
+            if not wikipedia_documents:
+                wikipedia_documents = fetch_wikipedia_documents(
+                    search_query,
+                    language="en",
+                    limit=10
+                )
+                WIKI_CACHE[search_query] = wikipedia_documents
 
             print(
                 "Wikipedia documents:",
@@ -261,18 +271,26 @@ def home():
                     doc.get("source", "Unknown")
                 )
 
+            if lang == "ar":
+                add_arabic_titles(results)
+
             # Step 5: Generate AI answer using all sources
             try:
 
                 print("Starting RAG for:", query)
 
-                rag_result = generate_rag_answer(
-                    query,
-                    search_documents,
-                    top_k=5,
-                    language=lang,
-                    search_query=search_query
-                )
+                rag_result = ANSWER_CACHE.get(query)
+                if not rag_result:
+                    rag_result = generate_rag_answer(
+                        query,
+                        search_documents,
+                        top_k=5,
+                        language=lang,
+                        search_query=search_query
+                    )
+                    # نحفظ الإجابات الناجحة بس
+                    if rag_result.get("sources"):
+                        ANSWER_CACHE[query] = rag_result
 
                 print("RAG RESULT:", rag_result)
 
@@ -316,4 +334,4 @@ def home():
 
 if __name__ == "__main__":
 
-    app.run(debug=True)
+    app.run(debug=False)

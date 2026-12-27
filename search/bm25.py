@@ -41,6 +41,11 @@ COUNTRY_ALIASES = {
     "turkey": ["turkey", "تركيا", "turkish"],
     "morocco": ["morocco", "المغرب", "moroccan"],
     "brazil": ["brazil", "البرازيل", "brazilian"],
+    "jordan": ["jordan", "الأردن", "jordanian"],
+    "saudi arabia": ["saudi arabia", "السعودية", "saudi"],
+    "united arab emirates": ["united arab emirates", "uae", "الإمارات"],
+    "lebanon": ["lebanon", "لبنان", "lebanese"],
+    "tunisia": ["tunisia", "تونس", "tunisian"],
     "united states": ["united states", "usa", "america", "أمريكا"],
     "united kingdom": ["united kingdom", "britain", "england", "بريطانيا"]
 }

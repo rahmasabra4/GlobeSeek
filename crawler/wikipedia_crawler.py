@@ -142,3 +142,24 @@ def fetch_wikipedia_documents(query, language="en", limit=5):
     finally:
 
         session.close()
+
+
+def add_arabic_titles(results):
+    """يبدل عنوان ورابط مقال ويكيبيديا بالنسخة العربية لو موجودة."""
+    english = {r["title"]: r for r in results
+               if r["url"].startswith("https://en.wikipedia.org/")}
+    if not english:
+        return
+    try:
+        pages = requests.get(API_URLS["en"], headers=HEADERS, timeout=8, params={
+            "action": "query", "prop": "langlinks", "lllang": "ar",
+            "llprop": "url", "lllimit": "max", "titles": "|".join(english),
+            "format": "json", "formatversion": 2,
+        }).json()["query"]["pages"]
+        for page in pages:
+            links = page.get("langlinks")
+            if links and page["title"] in english:
+                english[page["title"]].update(
+                    title=links[0]["title"], url=links[0]["url"])
+    except Exception as error:
+        print("Arabic titles error:", repr(error))

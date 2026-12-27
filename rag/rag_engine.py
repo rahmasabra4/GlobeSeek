@@ -403,6 +403,10 @@ Content:
         print("GROQ ERROR:", repr(error))
 
         return {
-            "answer": f"Groq error: {str(error)}",
+            "answer": (
+                "تعذر إنشاء الإجابة حالياً. جرّب مرة تانية بعد شوية."
+                if language == "ar" else
+                "The answer is unavailable right now. Please try again shortly."
+            ),
             "sources": []
         }
